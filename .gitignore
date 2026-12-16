@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/
+.env
+.env.*
+
+# Raw loan files stay on this machine.
+*.csv
+
+# Local editor notes
+.cursor/

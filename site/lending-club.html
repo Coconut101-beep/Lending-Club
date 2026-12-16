@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How do we decide which loans to invest in?</title>
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:300,500">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
+  <link rel="stylesheet" href="styles.css?v=27">
+</head>
+<body>
+  <div class="layout">
+    <aside class="rail">
+      <img src="profile.jpg" alt="Portrait photograph">
+      <nav aria-label="Portfolio sections">
+        <div class="group"><span class="label">About</span></div>
+        <div class="group"><span class="label">Resume</span></div>
+        <div class="group">
+          <span class="label">Projects</span>
+          <div class="branch">
+            <span class="label selected" aria-current="page">Data Science</span>
+          </div>
+          <div class="branch">
+            <span class="label">Economics</span>
+            <div class="branch">
+              <span class="label">Policy</span>
+            </div>
+          </div>
+          <div class="branch">
+            <span class="label">APP</span>
+            <div class="branch">
+              <span class="label">Hackathons</span>
+            </div>
+          </div>
+        </div>
+        <div class="group">
+          <span class="label">Thoughts</span>
+          <div class="branch">
+            <span class="label">Public Speaking</span>
+          </div>
+        </div>
+        <div class="group"><span class="label">Living on Earth</span></div>
+      </nav>
+    </aside>
+    <nav class="note" aria-label="This note">
+      <p>This note</p>
+      <ol>
+        <li><a href="#ice">ICE the data: Visualisation</a></li>
+        <li><a href="#logistic">Why logistic regression?</a></li>
+        <li>
+          <div class="toggle">
+            <button type="button" class="twist" aria-expanded="false" aria-controls="sub-model" aria-label="Show subsections"></button>
+            <a href="#model">How do we find the best model?</a>
+          </div>
+          <ol id="sub-model" hidden>
+            <li><a href="#variables">How do we pick variables and avoid overfitting?</a></li>
+          </ol>
+        </li>
+        <li><a href="#optimisation">What does optimisation mean in loan investment?</a></li>
+        <li>
+          <div class="toggle">
+            <button type="button" class="twist" aria-expanded="false" aria-controls="sub-pnl" aria-label="Show subsections"></button>
+            <a href="#pnl">More P&amp;L tryouts</a>
+          </div>
+          <ol id="sub-pnl" hidden>
+            <li><a href="#every-loan">What happens if we invest in every loan?</a></li>
+            <li><a href="#collection">How much would collection costs reduce that return?</a></li>
+            <li><a href="#portfolio">Can the model help us select a smaller, more profitable portfolio?</a></li>
+            <li><a href="#loss">How sensitive is the portfolio to the assumed loss on default?</a></li>
+          </ol>
+        </li>
+        <li><a href="#takeaway">Takeaway</a></li>
+      </ol>
+    </nav>
+    <main class="essay">
+      <h1>How do we decide which loans to invest in?</h1>
+      <div class="lede">
+        <div>
+          <p>A model can estimate whether a borrower will default. An investor has a different question: is the potential return worth the risk? This project follows that question from exploring the data to building a model and testing investment rules.</p>
+          <p>The analysis uses Lending Club loans issued from June 2007 to December 2011. It treats a loan that was charged off as a default and a fully paid loan as a non-default. The cleaned modelling sample contains 37,869 loans. The results below describe this historical sample under the stated assumptions; they are not forecasts or investment advice.</p>
+          <p class="voice">Imagine a bouncer deciding who can enter a club. Instead of judging by one detail, they consider several clues before making a decision. In loan default prediction, logistic regression does something similar: it examines an applicant’s income, existing debt and repayment history, giving each factor a weight based on patterns in past data. It then combines them to estimate a probability of default. If that probability is above the lender’s chosen threshold, the application can be flagged for further review. Like a bouncer, the model makes a judgement. It cannot know for certain what will happen.</p>
+        </div>
+        <figure>
+          <img src="seagull.webp" alt="A seagull bouncer reads an application, weighs paid and late clues, and either approves the application or flags it for review.">
+        </figure>
+      </div>
+          <section class="sec" id="ice">
+      <h2>ICE the data: Visualisation</h2>
+      <div class="prose">
+      <p>Before building a model, I explored how charge-offs varied across borrower and loan characteristics. I began with categorical features: Lending Club grade, homeownership and delinquency history.</p>
+      <figure class="nb">
+        <figcaption><strong>Default rate and loan counts by category</strong>Y-axis: share charged off, in percent. Switch between grade, home ownership, and delinquency.</figcaption>
+      </figure>
+      <iframe class="chart" title="Default rate by category" src="embeds/categories.html?v=8" height="670"></iframe>
+      <p>Charge-off rates generally rise as loan grade moves from A towards G. Homeownership and delinquency history show less obvious patterns in these charts.</p>
+      <p>I also examined annual income, debt-to-income ratio (DTI) and loan amount. In a scatter plot, individual loan outcomes overlap, making patterns difficult to see. Grouping loans makes the overall relationships easier to explore.</p>
+      <figure class="nb">
+        <figcaption><strong>Default rate by numerical-feature group</strong>Y-axis: share of loans charged off. The horizontal axis is the group average, in dollars for income and loan amount, and in percent for DTI.</figcaption>
+      </figure>
+      <iframe class="chart" title="Default rate by numerical feature" src="embeds/deciles.html?v=8" height="780"></iframe>
+      <p>Each of the ten dots represents a group of loans: its x-position is the group’s average income, DTI, or loan amount, and its y-position is the percentage of loans in that group that were charged off.</p>
+      <p>Higher annual income is generally associated with a lower charge-off rate. DTI and loan amount show weaker positive tendencies, with the loan-amount pattern less clear. These are descriptive relationships, not evidence that a feature causes a change in default risk.</p>
+      
+      </div>
+    </section>
+    <section class="sec" id="logistic">
+      <h2>Why logistic regression?</h2>
+      <div class="prose">
+      <p>The outcome is binary: was the loan charged off or fully paid?</p>
+      <p>An investor needs a probability, and that probability must stay between 0 and 1.</p>
+      <p>I began with income as the only predictor and compared a linear probability model with logistic regression. A straight line can predict probabilities below zero or above one. In this fit, it falls below zero at a sufficiently high income, around $600,000. Logistic regression instead applies the logistic function to a weighted score, keeping the predicted probability between 0 and 1. The income-only logistic model is logistic1.</p>
+      <figure class="nb">
+        <figcaption><strong>Income-only linear and logistic fits</strong>Y-axis: probability of default. Horizontal axis: annual income, in thousands of dollars. The blue line is the linear fit. The red line is logistic1. The dots are observed outcomes, shown with a little vertical jitter.</figcaption>
+        <img src="figures/10-linear-logistic.png?v=3" alt="Income-only linear and logistic fits. The vertical axis is the probability of default. The blue line falls below zero at high income. The red logistic curve stays between zero and one.">
+      </figure>
+      <p>Logistic regression is estimated using maximum likelihood: it chooses coefficients that make the observed pattern of repayments and charge-offs most likely under the model. A coefficient’s standard error describes its estimated sampling uncertainty. A p-value assesses how unusual the data’s test statistic would be if the coefficient were zero; it does not measure the size or practical importance of an effect.</p>
+      
+      </div>
+    </section>
+    <section class="sec" id="model">
+      <h2>How do we find the best model?</h2>
+      <div class="prose">
+      <p>The goal is not just to fit the loans already observed. A useful model should rank unseen loans reasonably well and support an investment decision.</p>
+      <p>I first compare simple models, then test whether a more flexible model adds enough information to justify its complexity.</p>
+      
+      </div>
+      <section class="sub" id="variables">
+        <h3>How do we pick variables and avoid overfitting?</h3>
+        <div class="prose">
+      <p>logistic2 keeps income and adds loan term, Lending Club grade and loan amount. The exploratory charts give us a starting point: income and grade show clearer relationships with charge-offs, while the relationship with loan amount is less certain. I also include loan term because it affects how long capital is committed and is related to interest rates, although it is not visualised above. These choices provide a simple model to test, not proof that the selected variables are the best predictors.</p>
+      <p>I then added features available when a loan is offered and fitted LASSO-regularised logistic regression with splines. Splines allow numerical relationships to curve; LASSO penalises coefficients and can shrink some to zero. This is supervised learning: the model uses known loan outcomes during training. The penalty was selected by five-fold cross-validation on the training set.</p>
+      <p>For the investment analysis, the data was split separately into 60% training, 20% validation and 20% test. The validation set contains 7,574 loans. On that set, logistic2 achieved an AUC of 0.685; the LASSO model achieved 0.697. A reported bootstrap interval for the difference was +0.006 to +0.019. Gradient boosting using the same inputs also reached about 0.697. The gain is modest, and similar performance from another model is evidence about these experiments—not proof that no model could do better.</p>
+      <figure class="nb">
+        <figcaption><strong>Validation ROC: logistic2, LASSO, and chance</strong>Y-axis: true positive rate. Horizontal axis: false positive rate. logistic2 is 0.685, the LASSO model is 0.697, and the dashed line is chance.</figcaption>
+        <img src="figures/11-roc-compare.png?v=1" alt="Validation ROC curves. The vertical axis is the true positive rate and the horizontal axis is the false positive rate. The curves are logistic2, the LASSO model, and chance.">
+      </figure>
+      <p>Adding information unavailable in the assessment file, including loan purpose, location and employment details, raised validation AUC from 0.697 to 0.707. That experiment suggests additional information can help, but the expanded model cannot score loans when those inputs are unavailable. It did not improve the reported return of the top-700 validation portfolio. The retained model uses the available inputs.</p>
+      
+      </div>
+    </section>
+    </section>
+    <section class="sec" id="optimisation">
+      <h2>What does optimisation mean in loan investment?</h2>
+      <div class="prose">
+      <p>For starters, <em>AUC ≠ profit</em>.</p>
+      <p>AUC ranks every loan. The investment rule has a payoff. Here that payoff is flat: +$15 if the funded loan is repaid, and −$75 if it is charged off. If the predicted probability is calibrated, expected profit on one funded loan is positive when that probability is below about 16.7%.</p>
+      <div class="equation" data-math="\begin{gathered} \text{Total profit}(t) = 15\, n_{\text{repaid}}(t) - 75\, n_{\text{default}}(t) \\[8pt] \text{Profit per candidate} = \dfrac{\text{total profit}}{7{,}574} \end{gathered}"></div>
+      <p>The best cutoff on the validation set is <em>16.25%</em>. That rule funds 5,121 of the 7,574 loans. Total profit is $32,355, which is $4.27 per candidate loan. At a 5% cutoff, profit is about $0.66 per candidate. At 25%, it is about $3.30.</p>
+      <figure class="nb">
+        <figcaption><strong>Cutoff and profit per candidate</strong>Upper y-axis: number of validation loans. Lower y-axis: modelled profit per candidate loan, in dollars. Horizontal axis: probability of charge-off. The mark is 16.25%.</figcaption>
+      </figure>
+      <iframe class="chart dark" title="Case 1. Cutoff and profit per candidate" src="embeds/case-1.html?v=8" height="540"></iframe>
+      <p>The peak is retrospective. It is the cutoff that did best on these validation loans under the stated payoff, not a forecast for the next loan.</p>
+      
+      </div>
+    </section>
+    <section class="sec" id="pnl">
+      <h2>More P&amp;L tryouts</h2>
+      <div class="prose">
+      <p>The flat payoff is then replaced by each loan’s own scheduled return. If the instalment, the term, and the original amount are known, the modelled return when the loan is repaid is</p>
+      <div class="equation" data-math="\begin{gathered} r = \dfrac{\text{instalment} \times \text{term}}{\text{original amount}} - 1 \\[10pt] \dfrac{163 \times 36}{5{,}000} - 1 = 17.36\% \end{gathered}"></div>
+      <p>These are modelled totals, not annualised returns. They leave out the timing of payments, early repayment, fees, and taxes. On a $1 stake, the loan earns r if it is paid and loses $0.60 if it is charged off.</p>
+      
+      </div>
+      <section class="sub" id="every-loan">
+        <h3>What happens if we invest in every loan?</h3>
+        <div class="prose">
+      <p>Put $1 into each of the 7,574 validation loans. Of those, 1,098 were charged off. The modelled return is 11.04%: about $836.06 on $7,574.</p>
+      
+      </div>
+      <section class="sub" id="collection">
+        <h3>How much would collection costs reduce that return?</h3>
+        <div class="prose">
+      <p>Suppose the investor also pays a collection cost. On a defaulted loan of size L, a $1 stake pays C / L. Each extra $1,000 of collection cost per defaulted whole loan lowers the return by about 2.17 percentage points. The return is 11.04% at C = 0, 8.87% at $1,000, and zero at about $5,086.91.</p>
+      <figure class="nb">
+        <figcaption><strong>Portfolio return versus collection cost</strong>Y-axis: mean return. Horizontal axis: collection cost C, in dollars per defaulted whole loan. The vertical mark is the break-even cost.</figcaption>
+      </figure>
+      <iframe class="chart dark" title="Return versus collection cost" src="embeds/case-3.html?v=8" height="380"></iframe>
+      
+      </div>
+      <section class="sub" id="portfolio">
+        <h3>Can the model help us select a smaller, more profitable portfolio?</h3>
+        <div class="prose">
+      <p>Rank the validation loans by expected return, using logistic2’s probability and the modelled payoff, then score each portfolio with the observed outcomes. Return per dollar and total profit answer different questions. A small portfolio can show a high return on very little capital. A larger one can earn more dollars and still return less per dollar.</p>
+      <figure class="nb">
+        <figcaption><strong>Portfolio size, return, and profit</strong>Upper y-axis: modelled total return, in percent. Lower y-axis: modelled total profit, in dollars. Horizontal axis: number of ranked validation loans funded. The slider starts at 25 loans and moves in steps of 25. The mark is 700 loans.</figcaption>
+      </figure>
+      <iframe class="chart dark" title="Case 2. Loans funded, return, and profit" src="embeds/case-2.html?v=8" height="560"></iframe>
+      <p>At 700 loans the modelled return is 21.54%, a profit of $150.81 on $700. At 175 loans the return is 28.25%, or $49.43 on $175. Funding all 7,574 loans returns 11.04%.</p>
+      <p>The one-loan result is higher still, and it is not a recommendation. That loan was fully repaid. Adding the second-ranked loan, which was charged off, drops the two-loan return sharply. The slider above does not show that one-loan point. The peak is visible only after the outcomes are known.</p>
+      
+      </div>
+      <section class="sub" id="loss">
+        <h3>How sensitive is the portfolio to the assumed loss on default?</h3>
+        <div class="prose">
+      <p>The one-loan portfolio was fully repaid, so changing the assumed loss does not change its historical return. If that same loan had been charged off, a 60% loss would have been −$0.60.</p>
+      <p>Hold the 700 logistic2 loans fixed, and change only the assumed loss on a default. A further 10 percentage points of assumed loss reduces the modelled return by about 2.3 percentage points.</p>
+      <div class="equation" data-math="\text{Portfolio return}(\ell) = \dfrac{\displaystyle\sum_{\text{repaid}} r - \ell \times n_{\text{default}}}{700}"></div>
+      <p>Selection and the observed outcomes stay fixed in that calculation. If the assumed loss changed before the loans were ranked, the ranking itself could change.</p>
+      
+      </div>
+    </section>
+    </section>
+    <section class="sec" id="takeaway">
+      <h2>Takeaway</h2>
+      <div class="prose">
+      <p>A better default model does not automatically mean a better investment. AUC ranks all loans. The investor cares about the selected portfolio, the returns, the losses, and the capital required.</p>
+      <p>Weighting higher-return loans more heavily in training left validation AUC at 0.697, and the top 700 loans returned about 24.0%, against about 24.6% for the unweighted LASSO. The lesson is to test on unseen data, state the payoff assumptions, and check how sensitive the result is when those assumptions change.</p>
+      </div>
+    </section>
+    </main>
+  </div>
+  <script>
+    function setToggle(button, open) {
+      const list = document.getElementById(button.getAttribute("aria-controls"));
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? "Hide subsections" : "Show subsections");
+      list.hidden = !open;
+    }
+
+    document.querySelectorAll(".note .twist").forEach((button) => {
+      button.addEventListener("click", () => {
+        setToggle(button, button.getAttribute("aria-expanded") !== "true");
+      });
+    });
+
+    function openToggleForHash() {
+      const id = location.hash.slice(1);
+      if (!id) return;
+      const link = document.querySelector('.note a[href="#' + CSS.escape(id) + '"]');
+      const list = link && link.closest("ol[id]");
+      if (!list) return;
+      const button = document.querySelector('[aria-controls="' + list.id + '"]');
+      if (button) setToggle(button, true);
+    }
+
+    openToggleForHash();
+    window.addEventListener("hashchange", openToggleForHash);
+
+    function fitChart(frame) {
+      const doc = frame.contentDocument;
+      if (!doc || !doc.body) return;
+      let max = 0;
+      for (const el of doc.body.querySelectorAll("main, .chart-figure, .legend, .chart-wrap, svg, label, p")) {
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > max) max = r.bottom;
+      }
+      if (max > 80) frame.style.height = Math.ceil(max + 2) + "px";
+    }
+
+    function fitOpening() {
+      const text = document.querySelector(".lede > div");
+      const img = document.querySelector(".lede img");
+      if (!text || !img || !img.naturalWidth) return;
+      if (window.matchMedia("(max-width: 800px)").matches) {
+        img.style.width = "";
+        img.style.height = "";
+        return;
+      }
+      const aspect = img.naturalWidth / img.naturalHeight;
+      img.style.height = "0px";
+      img.style.width = "0px";
+      const height = text.getBoundingClientRect().height;
+      img.style.height = height + "px";
+      img.style.width = (height * aspect) + "px";
+    }
+
+    function fitEquations() {
+      document.querySelectorAll(".equation").forEach((el) => {
+        el.style.marginLeft = "0";
+        el.style.marginRight = "0";
+        el.style.width = "";
+        el.style.maxWidth = "";
+        el.style.padding = "0";
+        el.style.background = "transparent";
+        const display = el.querySelector(".katex-display");
+        const math = el.querySelector(".katex");
+        if (!display || !math) return;
+        const box = math.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+        display.style.padding = Math.round(box.height * 0.1) + "px " + Math.round(box.width * 0.1) + "px";
+        display.style.width = "fit-content";
+        display.style.margin = "0";
+      });
+    }
+
+    function fitTitle() {
+      const title = document.querySelector(".essay > h1");
+      if (!title) return;
+      let size = 40;
+      title.style.fontSize = size + "px";
+      while (size > 18 && title.scrollWidth > title.clientWidth + 1) {
+        size -= 0.5;
+        title.style.fontSize = size + "px";
+      }
+    }
+
+    fitTitle();
+    fitOpening();
+    const opening = document.querySelector(".lede img");
+    if (opening && !opening.complete) opening.addEventListener("load", fitOpening);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { fitTitle(); fitOpening(); });
+    }
+    window.addEventListener("load", () => { fitTitle(); fitOpening(); });
+    window.addEventListener("resize", () => { fitTitle(); fitOpening(); });
+
+    document.querySelectorAll("iframe.chart").forEach((frame) => {
+      const run = () => fitChart(frame);
+      frame.addEventListener("load", () => {
+        run();
+        setTimeout(run, 400);
+      });
+      run();
+    });
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
+  <script>
+    document.querySelectorAll(".equation").forEach((el) => {
+      const tex = el.getAttribute("data-math");
+      if (tex && window.katex) {
+        katex.render(tex, el, { displayMode: true, throwOnError: false });
+      }
+    });
+    if (typeof fitEquations === "function") fitEquations();
+  </script>
+</body>
+</html>
