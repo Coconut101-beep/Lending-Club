@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Case 2. Loans funded</title>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font: 16px/1.5 Inter, sans-serif; color-scheme: dark; overflow: hidden; }
+    main { max-width: 720px; margin: 0 auto; padding: 4px 0 0; }
+    label { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    input { width: 220px; }
+    output { font-weight: 500; }
+    svg { width: 100%; height: auto; display: block; }
+    .tick { fill: #f4f1ea; font-size: 13px; }
+    .axis { stroke: rgba(255,255,255,0.35); }
+    .series, .profit { fill: none; stroke: #397d87; stroke-width: 2; }
+    .chosen { stroke: #ffffff; }
+    .pay { stroke: #397d87; stroke-dasharray: 4 4; }
+    .ylab { fill: #ffffff; font-size: 12px; font-weight: 500; }
+    .xlab { fill: #ffffff; font-size: 13px; font-weight: 500; }
+    p { margin: 10px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <label>Loans funded, n <output id="out">700</output>
+      <input id="n" type="range" min="25" max="7550" step="25" value="700">
+    </label>
+    <svg id="chart" viewBox="0 0 720 560" role="img" aria-label="Modelled total return and modelled total profit against the number of loans funded"></svg>
+    <p id="read"></p>
+  </main>
+  <script src="pack.js"></script>
+  <script>
+    const NS = "http://www.w3.org/2000/svg";
+    const rows = window.PACK.portfolio.map(([n, ret, profit]) => ({ n, ret, profit }));
+    const svg = document.getElementById("chart");
+    function el(name, attrs) {
+      const node = document.createElementNS(NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      return node;
+    }
+    function scale(v, a0, a1, b0, b1) { return b0 + ((v - a0) / (a1 - a0)) * (b1 - b0); }
+    function nearest(value) {
+      return rows.reduce((best, row) => Math.abs(row.n - value) < Math.abs(best.n - value) ? row : best);
+    }
+    function draw() {
+      const row = nearest(Number(document.getElementById("n").value));
+      document.getElementById("out").textContent = row.n.toLocaleString("en-US");
+      svg.replaceChildren();
+      const pad = { l: 64, r: 16 };
+      const w = 720;
+      const n0 = rows[0].n;
+      const n1 = rows[rows.length - 1].n;
+      const X = (n) => scale(n, n0, n1, pad.l, w - pad.r);
+      const rMax = Math.max(...rows.map((d) => d.ret));
+      const RY = (r) => scale(r, 0.08, Math.max(0.32, rMax), 200, 48);
+      const pMax = Math.max(...rows.map((d) => d.profit));
+      const PY = (p) => scale(p, 0, pMax, 450, 268);
+      const y1 = el("text", { x: pad.l, y: 18, class: "ylab" });
+      y1.textContent = "Y-axis: modelled total return (%)";
+      svg.appendChild(y1);
+      const y2 = el("text", { x: pad.l, y: 242, class: "ylab" });
+      y2.textContent = "Y-axis: modelled total profit ($)";
+      svg.appendChild(y2);
+      [0.10, 0.20, 0.30].forEach((tick) => {
+        svg.appendChild(el("line", { x1: pad.l, y1: RY(tick), x2: w - pad.r, y2: RY(tick), class: "axis" }));
+        const t = el("text", { x: pad.l - 8, y: RY(tick) + 4, class: "tick", "text-anchor": "end" });
+        t.textContent = Math.round(tick * 100) + "%";
+        svg.appendChild(t);
+      });
+      svg.appendChild(el("polyline", { points: rows.map((d) => X(d.n) + "," + RY(d.ret)).join(" "), class: "series" }));
+      [0, pMax / 2, pMax].forEach((tick) => {
+        svg.appendChild(el("line", { x1: pad.l, y1: PY(tick), x2: w - pad.r, y2: PY(tick), class: "axis" }));
+        const t = el("text", { x: pad.l - 8, y: PY(tick) + 4, class: "tick", "text-anchor": "end" });
+        t.textContent = "$" + Math.round(tick);
+        svg.appendChild(t);
+      });
+      svg.appendChild(el("polyline", { points: rows.map((d) => X(d.n) + "," + PY(d.profit)).join(" "), class: "profit" }));
+      svg.appendChild(el("line", { x1: X(700), y1: 48, x2: X(700), y2: 450, class: "chosen" }));
+      svg.appendChild(el("line", { x1: X(row.n), y1: 48, x2: X(row.n), y2: 450, class: "pay" }));
+      svg.appendChild(el("line", { x1: pad.l, y1: 450, x2: w - pad.r, y2: 450, class: "axis" }));
+      [1000, 3000, 5000, 7000].forEach((n) => {
+        const x = X(n);
+        svg.appendChild(el("line", { x1: x, y1: 450, x2: x, y2: 458, class: "axis" }));
+        const t = el("text", { x, y: 476, class: "tick", "text-anchor": "middle" });
+        t.textContent = n.toLocaleString("en-US");
+        svg.appendChild(t);
+      });
+      const xlab = el("text", { x: (pad.l + w - pad.r) / 2, y: 508, class: "xlab", "text-anchor": "middle" });
+      xlab.textContent = "Number of ranked validation loans funded";
+      svg.appendChild(xlab);
+      const profit = row.profit.toLocaleString("en-US", { style: "currency", currency: "USD" });
+      document.getElementById("read").textContent =
+        "Top " + row.n.toLocaleString("en-US") + " loans: modelled total return " +
+        (row.ret * 100).toFixed(2) + "%, profit " + profit + " on $" + row.n.toLocaleString("en-US") + "." +
+        (row.n === 700 ? " This is the portfolio of 700 loans." : "");
+    }
+    document.getElementById("n").addEventListener("input", draw);
+    draw();
+  </script>
+</body>
+</html>

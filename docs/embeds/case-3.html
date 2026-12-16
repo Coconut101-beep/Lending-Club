@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Case 3. Collection cost</title>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font: 16px/1.5 Inter, sans-serif; color-scheme: dark; overflow: hidden; }
+    main { max-width: 720px; margin: 0 auto; padding: 4px 0 0; }
+    label { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    input { width: 220px; }
+    output { font-weight: 500; }
+    svg { width: 100%; height: auto; display: block; }
+    .tick { fill: #f4f1ea; font-size: 12px; }
+    .axis { stroke: rgba(255,255,255,0.35); }
+    .series { fill: none; stroke: #397d87; stroke-width: 2; }
+    .chosen { stroke: #ffffff; }
+    .pay { stroke: #397d87; stroke-dasharray: 4 4; }
+    .dot { fill: #ffffff; }
+    .ylab { fill: #ffffff; font-size: 12px; font-weight: 500; }
+    p { margin: 10px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <label>Collection cost C <output id="out">$0</output>
+      <input id="c" type="range" min="0" max="6000" step="50" value="0">
+    </label>
+    <svg id="chart" viewBox="0 0 720 330" role="img" aria-label="Mean return against the collection cost"></svg>
+    <p id="read"></p>
+  </main>
+  <script src="pack.js"></script>
+  <script>
+    const NS = "http://www.w3.org/2000/svg";
+    const rows = window.PACK.cost.map(([c, ret]) => ({ c, ret }));
+    const star = window.PACK.c_star;
+    const svg = document.getElementById("chart");
+    function el(name, attrs) {
+      const node = document.createElementNS(NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      return node;
+    }
+    function scale(v, a0, a1, b0, b1) { return b0 + ((v - a0) / (a1 - a0)) * (b1 - b0); }
+    function nearest(value) {
+      return rows.reduce((best, row) => Math.abs(row.c - value) < Math.abs(best.c - value) ? row : best);
+    }
+    function draw() {
+      const row = nearest(Number(document.getElementById("c").value));
+      document.getElementById("out").textContent = "$" + Math.round(row.c).toLocaleString("en-US");
+      svg.replaceChildren();
+      const pad = { l: 64, r: 16, t: 36, b: 42 };
+      const w = 720;
+      const h = 330;
+      const X = (x) => scale(x, 0, 6000, pad.l, w - pad.r);
+      const Y = (y) => scale(y, -0.02, 0.13, h - pad.b, pad.t);
+      const ylab = el("text", { x: pad.l, y: 16, class: "ylab" });
+      ylab.textContent = "Y-axis: mean return";
+      svg.appendChild(ylab);
+      [0, 0.05, 0.10].forEach((tick) => {
+        svg.appendChild(el("line", { x1: pad.l, y1: Y(tick), x2: w - pad.r, y2: Y(tick), class: "axis" }));
+        const t = el("text", { x: pad.l - 8, y: Y(tick) + 4, class: "tick", "text-anchor": "end" });
+        t.textContent = Math.round(tick * 100) + "%";
+        svg.appendChild(t);
+      });
+      svg.appendChild(el("polyline", { points: rows.map((d) => X(d.c) + "," + Y(d.ret)).join(" "), class: "series" }));
+      svg.appendChild(el("line", { x1: X(star), y1: pad.t, x2: X(star), y2: h - pad.b, class: "chosen" }));
+      svg.appendChild(el("line", { x1: X(row.c), y1: pad.t, x2: X(row.c), y2: Y(row.ret), class: "pay" }));
+      svg.appendChild(el("circle", { cx: X(row.c), cy: Y(row.ret), r: 5, class: "dot" }));
+      const x0 = el("text", { x: X(0), y: h - 36, class: "tick", "text-anchor": "start" });
+      x0.textContent = "$0";
+      svg.appendChild(x0);
+      const x1 = el("text", { x: X(6000), y: h - 36, class: "tick", "text-anchor": "end" });
+      x1.textContent = "$6,000";
+      svg.appendChild(x1);
+      const xlab = el("text", { x: (pad.l + w - pad.r) / 2, y: h - 14, class: "tick", "text-anchor": "middle" });
+      xlab.textContent = "Collection cost C";
+      svg.appendChild(xlab);
+      document.getElementById("read").textContent =
+        "At C = $" + Math.round(row.c).toLocaleString("en-US") +
+        ", the mean return on $1 in every validation loan is " + (row.ret * 100).toFixed(1) +
+        "%. The break-even cost is $" + Math.round(star).toLocaleString("en-US") + ".";
+    }
+    document.getElementById("c").addEventListener("input", draw);
+    draw();
+  </script>
+</body>
+</html>
